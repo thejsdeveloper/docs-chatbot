@@ -16,7 +16,7 @@ def get_client() -> OpenAI:
     if _client is None:
         _client = OpenAI(
             base_url=OPENROUTER_BASE_URL,
-            api_key=os.environ["OPENROUTER_API_KEY"],
+            api_key=os.environ["OPENROUTER_API_KEY_PERSONAL"],
         )
     return _client
 

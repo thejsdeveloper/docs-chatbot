@@ -21,7 +21,9 @@ def rerank(question: str, candidates: list[Hit], k: int) -> list[Hit]:
         return []
     response = httpx.post(
         f"{OPENROUTER_BASE_URL}/rerank",
-        headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+        headers={
+            "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY_PERSONAL']}"
+        },
         json={
             "model": RERANK_MODEL,
             "query": question,
@@ -31,7 +33,14 @@ def rerank(question: str, candidates: list[Hit], k: int) -> list[Hit]:
         timeout=30,
     )
 
-    response.raise_for_status()
+    if response.is_error:
+        # OpenRouter explains 4xx (e.g. data-policy or provider filters) in
+        # the body; raise_for_status() alone drops it.
+        raise httpx.HTTPStatusError(
+            f"rerank failed: {response.status_code} {response.text}",
+            request=response.request,
+            response=response,
+        )
     # `results` comes back best first, each carrying the index of the
     # document it scored, so the reorder is one lookup per result.
     return [candidates[result["index"]] for result in response.json()["results"]]

@@ -39,7 +39,7 @@ def get_llm() -> AsyncOpenAI:
     if _llm is None:
         _llm = AsyncOpenAI(
             base_url=OPENROUTER_BASE_URL,
-            api_key=os.environ["OPENROUTER_API_KEY"],
+            api_key=os.environ["OPENROUTER_API_KEY_PERSONAL"],
         )
     return _llm
 

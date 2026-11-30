@@ -54,7 +54,7 @@ def test_lexical_index_finds_exact_identifiers():
 
 
 def test_rerank_reorders_by_the_indices_the_api_returns(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    monkeypatch.setenv("OPENROUTER_API_KEY_PERSONAL", "test")
     sent = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
