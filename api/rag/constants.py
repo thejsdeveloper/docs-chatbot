@@ -42,6 +42,10 @@ CHAT_K = 4
 # reranking. Wide on purpose: a page at rank 40 is still in reach here, and
 # only the top CHAT_K survive to the prompt.
 CANDIDATE_K = 50
+# Rewrite mode keeps the original question's whole CANDIDATE_K pile and adds
+# up to this many chunks that only the rewrites found. Without the guarantee,
+# fusing eight lists pushed original-only chunks out of the pile (g28).
+REWRITE_EXTRA_K = 25
 RERANK_MODEL = "voyageai/rerank-2.5"
 
 # --- Ingestion --------------------------------------------------------------

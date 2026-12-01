@@ -112,3 +112,31 @@ def test_other_modes_never_call_the_model(monkeypatch, mode):
     monkeypatch.setattr(retrieve_module, "rerank", lambda q, c, k: c[:k])
 
     assert retrieve_module.retrieve("q", k=4, mode=mode) == []
+
+
+def test_rewrite_mode_keeps_the_original_pile_whole(monkeypatch):
+    # Three rewrites all agree on the same chunks, so fusion ranks those above
+    # anything only the original question found. Before the fix, the cut after
+    # fusion dropped the original's chunks (golden question g28 regressed).
+    def fake_search(query, k, collection=None):
+        name = "orig" if query == "q" else "rewrite"
+        return [Hit(text=name, source=f"{name}-{i}.md", position=0) for i in range(k)]
+
+    piles: list[list[str]] = []
+
+    def fake_rerank(question, candidates, k):
+        piles.append([h.source for h in candidates])
+        return candidates[:k]
+
+    monkeypatch.setattr(retrieve_module, "CANDIDATE_K", 3)
+    monkeypatch.setattr(retrieve_module, "REWRITE_EXTRA_K", 2)
+    monkeypatch.setattr(retrieve_module, "rewrite", lambda q: [q, "a", "b", "c"])
+    monkeypatch.setattr(retrieve_module, "search", fake_search)
+    monkeypatch.setattr(retrieve_module, "get_index", lambda c=None: EmptyIndex())
+    monkeypatch.setattr(retrieve_module, "rerank", fake_rerank)
+
+    retrieve_module.retrieve("q", k=4, mode="rewrite")
+
+    assert piles == [
+        ["orig-0.md", "orig-1.md", "orig-2.md", "rewrite-0.md", "rewrite-1.md"]
+    ]

@@ -9,7 +9,7 @@ from typing import Literal
 
 import chromadb
 
-from rag.constants import CANDIDATE_K
+from rag.constants import CANDIDATE_K, REWRITE_EXTRA_K
 from rag.fusion import rrf
 from rag.lexical import get_index
 from rag.rerank import rerank
@@ -42,6 +42,15 @@ def retrieve(
 
     if mode == "hybrid":
         return fused[:k]
+    pile = fused[:CANDIDATE_K]
+    if mode == "rewrite":
+        # rankings[0] and [1] are the original question's dense and BM25 lists.
+        # Their fused top CANDIDATE_K is exactly the rerank-mode pile. Keep all
+        # of it, so a rewrite can only ADD candidates, never push one out.
+        pile = rrf(rankings[0], rankings[1])[:CANDIDATE_K]
+        seen = {(h.source, h.position) for h in pile}
+        extra = [h for h in fused if (h.source, h.position) not in seen]
+        pile += extra[:REWRITE_EXTRA_K]
     # Rerank against what the user asked, not against a rewrite. The rewrites
-    # only decide what gets into the pile; the user's words decide the order.
-    return rerank(question, fused[:CANDIDATE_K], k=k)
+    # only widen the pile; the user's words decide the order.
+    return rerank(question, pile, k=k)
