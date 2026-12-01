@@ -119,3 +119,29 @@ def test_search_orders_by_distance(collection):
     assert best.source == "a.md"
     assert best.distance == pytest.approx(0.0, abs=1e-6)
     assert worst.distance == pytest.approx(1.0, abs=1e-6)
+
+
+def test_search_many_embeds_once_and_returns_one_list_per_question(
+    collection, monkeypatch
+):
+    collection.add(
+        ids=["a:0", "b:0"],
+        embeddings=[VECTORS["alpha"], VECTORS["beta"]],
+        documents=["alpha text", "beta text"],
+        metadatas=[
+            {"source": "a.md", "position": 0},
+            {"source": "b.md", "position": 0},
+        ],
+    )
+    calls: list[list[str]] = []
+
+    def counting_embed(texts: list[str]) -> list[list[float]]:
+        calls.append(texts)
+        return fake_embed(texts)
+
+    monkeypatch.setattr(store, "embed", counting_embed)
+
+    lists = store.search_many(["alpha", "beta"], k=1, collection=collection)
+
+    assert calls == [["alpha", "beta"]]
+    assert [[h.source for h in hits] for hits in lists] == [["a.md"], ["b.md"]]

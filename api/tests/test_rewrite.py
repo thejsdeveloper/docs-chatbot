@@ -91,7 +91,11 @@ def test_rewrite_mode_searches_every_query_and_reranks_on_the_original(
         return candidates[:k]
 
     monkeypatch.setattr(retrieve_module, "rewrite", lambda q: [q, "Strict Mode"])
-    monkeypatch.setattr(retrieve_module, "search", fake_search)
+    monkeypatch.setattr(
+        retrieve_module,
+        "search_many",
+        lambda qs, k, collection=None: [fake_search(q, k) for q in qs],
+    )
     monkeypatch.setattr(retrieve_module, "get_index", lambda c=None: EmptyIndex())
     monkeypatch.setattr(retrieve_module, "rerank", fake_rerank)
 
@@ -107,7 +111,9 @@ def test_other_modes_never_call_the_model(monkeypatch, mode):
     monkeypatch.setattr(
         retrieve_module, "rewrite", lambda q: pytest.fail("rewrite called")
     )
-    monkeypatch.setattr(retrieve_module, "search", lambda q, k, collection=None: [])
+    monkeypatch.setattr(
+        retrieve_module, "search_many", lambda qs, k, collection=None: [[] for _ in qs]
+    )
     monkeypatch.setattr(retrieve_module, "get_index", lambda c=None: EmptyIndex())
     monkeypatch.setattr(retrieve_module, "rerank", lambda q, c, k: c[:k])
 
@@ -131,7 +137,11 @@ def test_rewrite_mode_keeps_the_original_pile_whole(monkeypatch):
     monkeypatch.setattr(retrieve_module, "CANDIDATE_K", 3)
     monkeypatch.setattr(retrieve_module, "REWRITE_EXTRA_K", 2)
     monkeypatch.setattr(retrieve_module, "rewrite", lambda q: [q, "a", "b", "c"])
-    monkeypatch.setattr(retrieve_module, "search", fake_search)
+    monkeypatch.setattr(
+        retrieve_module,
+        "search_many",
+        lambda qs, k, collection=None: [fake_search(q, k) for q in qs],
+    )
     monkeypatch.setattr(retrieve_module, "get_index", lambda c=None: EmptyIndex())
     monkeypatch.setattr(retrieve_module, "rerank", fake_rerank)
 

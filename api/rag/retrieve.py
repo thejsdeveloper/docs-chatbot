@@ -14,7 +14,7 @@ from rag.fusion import rrf
 from rag.lexical import get_index
 from rag.rerank import rerank
 from rag.rewrite import rewrite
-from rag.store import Hit, search
+from rag.store import Hit, search, search_many
 
 Mode = Literal["dense", "lexical", "hybrid", "rerank", "rewrite"]
 
@@ -34,9 +34,11 @@ def retrieve(
     # Only "rewrite" asks the model for extra queries first.
     queries = rewrite(question) if mode == "rewrite" else [question]
 
+    # All queries are embedded in one call: each call is a network round trip.
+    dense_lists = search_many(queries, k=CANDIDATE_K, collection=collection)
     rankings: list[list[Hit]] = []
-    for query in queries:
-        rankings.append(search(query, k=CANDIDATE_K, collection=collection))
+    for query, dense in zip(queries, dense_lists, strict=True):
+        rankings.append(dense)
         rankings.append(get_index(collection).search(query, k=CANDIDATE_K))
     fused = rrf(*rankings)
 
