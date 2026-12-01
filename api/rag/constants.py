@@ -8,6 +8,8 @@ list in `clean.py` stay put: they are part of that module's logic, not knobs.
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EMBED_MODEL = "openai/text-embedding-3-small"
 CHAT_MODEL = "anthropic/claude-haiku-4.5"
+REWRITE_MODEL = "anthropic/claude-haiku-4.5"
+MAX_REWRITES = 3
 MAX_OUTPUT_TOKENS = 800
 
 # --- Vector store -----------------------------------------------------------

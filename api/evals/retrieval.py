@@ -12,6 +12,8 @@ same mode, and the modes can be diffed against each other.
 
 import argparse
 import json
+import statistics
+import time
 from collections import defaultdict
 from pathlib import Path
 from typing import get_args
@@ -34,7 +36,9 @@ def first_relevant_rank(hits: list[Hit], relevant: tuple[str, ...]) -> int | Non
 
 
 def score_one(golden: Golden, k: int, mode: Mode) -> dict:
+    started = time.perf_counter()
     hits = retrieve(golden.text, k=k, mode=mode)
+    ms = round((time.perf_counter() - started) * 1000)
     rank = first_relevant_rank(hits, golden.relevant)
     return {
         "id": golden.id,
@@ -45,6 +49,7 @@ def score_one(golden: Golden, k: int, mode: Mode) -> dict:
         "recall": 1 if rank else 0,
         "reciprocal_rank": 1 / rank if rank else 0.0,
         "returned": [hit.source for hit in hits[:3]],
+        "ms": ms,
     }
 
 
@@ -89,6 +94,8 @@ def main() -> None:
 
         if missed:
             print(f"  missed:      {', '.join(missed)}")
+        median_ms = statistics.median(row["ms"] for row in rows)
+        print(f"  median time  {median_ms:.0f} ms per question")
 
     out = OUT_DIR / f"retrieval-{args.mode}.jsonl"
     with out.open("w") as file:
