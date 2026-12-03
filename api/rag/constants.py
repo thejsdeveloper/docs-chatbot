@@ -53,3 +53,31 @@ DEFAULT_CORPUS_DIR = "corpus"
 
 # --- HTTP -------------------------------------------------------------------
 CORS_ORIGINS = ["http://localhost:3000"]
+
+
+# --- Routing ----------------------------------------------------------------
+# How many embedded texts `embed()` remembers. Questions and route examples
+# are a few hundred at most; ingest overflows it and that is fine.
+EMBED_CACHE_SIZE = 1024
+
+# How much closer a question must sit to the off-topic examples than to the
+# React ones before the app refuses it. 0.0 means "closer at all". Raise it
+# to refuse less often.
+OFF_TOPIC_MARGIN = 0.0
+
+# Starts with the exact refusal sentence from `rag/answer.py`, so the eval
+# checks count it as a refusal like any other.
+OFF_TOPIC_REPLY = (
+    "I don't know based on the documents. "
+    "I only answer questions about React, from the react.dev docs."
+)
+
+# The symptom route asks Jev, TypeSafe's classification model, via OpenRouter.
+# It answers a multiple-choice question with a probability per option and
+# writes no text. Pinned: probabilities can shift between releases.
+CLASSIFY_URL = "https://openrouter.ai/api/alpha/decisions"
+CLASSIFY_MODEL = "typesafe/jev-1.13"
+
+# How sure Jev must be that a question describes a symptom before that
+# question pays for a rewrite. Raise it to rewrite less often.
+SYMPTOM_THRESHOLD = 0.5

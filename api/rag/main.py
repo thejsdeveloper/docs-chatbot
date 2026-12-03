@@ -15,10 +15,12 @@ from rag.constants import (
     CHAT_MODEL,
     CORS_ORIGINS,
     MAX_OUTPUT_TOKENS,
+    OFF_TOPIC_REPLY,
     OPENROUTER_BASE_URL,
 )
 from rag.lexical import get_index
 from rag.retrieve import retrieve
+from rag.route import TOPIC_ROUTES, is_off_topic, warm
 from rag.store import get_collection
 
 # Stated here rather than inherited from `rag.embeddings`' import side effect:
@@ -48,6 +50,7 @@ def get_llm() -> AsyncOpenAI:
 async def lifespan(app: FastAPI):
     resources["collection"] = get_collection()
     get_index(resources["collection"])
+    warm(TOPIC_ROUTES)
     print(f"ready: {resources['collection'].count()} chunks")
     yield
     resources.clear()
@@ -75,6 +78,14 @@ async def health() -> dict:
 
 @app.post("/chat/stream", response_class=EventSourceResponse)
 async def chat_stream(req: Ask) -> AsyncIterable[ServerSentEvent]:
+    if is_off_topic(req.question):
+        # Same three events the client always gets, in the same order, so the
+        # web app needs no change. No search runs and no model is called.
+        yield ServerSentEvent(data=[], event="sources")
+        yield ServerSentEvent(data=OFF_TOPIC_REPLY, event="token")
+        yield ServerSentEvent(raw_data="[DONE]", event="done")
+        return
+
     hits = retrieve(req.question, k=req.k, collection=resources["collection"])
     yield ServerSentEvent(data=[h.model_dump() for h in hits], event="sources")
     prompt = build_prompt(req.question, [h.text for h in hits])
