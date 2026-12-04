@@ -26,7 +26,43 @@ OFF_TOPIC_TESTS = (
     "How do I debounce a function in JavaScript?",
     "What is the difference between let and const in JavaScript?",
 )
-
+# The experiment: can examples alone tell a symptom question from a concept
+# question? Every symptom example has a concept twin on the same topic, so the
+# topic cancels out and only the phrasing is left to decide.
+STYLE_ROUTES: Routes = {
+    "symptom": (
+        "My input loses focus every time I type a letter.",
+        "Why does my fetch run in an infinite loop?",
+        "My list items get mixed up when I delete one of them.",
+        "Why is my counter still the old value right after I set it?",
+        "The screen freezes while I type in the search box.",
+        "The old search results flash on screen before the new ones arrive.",
+        "My effect runs again even though nothing changed.",
+        "My child component re-renders even though its props did not change.",
+        "My form clears itself whenever the parent updates.",
+        "The tooltip appears in the wrong place for a split second, then jumps.",
+        "My context value change does not update one of the consumers.",
+        "The page shows a blank screen until all of the data has loaded.",
+        "My click handler sees an old value of state.",
+        "Changing a value in my object does not update the screen.",
+    ),
+    "concept": (
+        "Why must components be defined at the top level, not inside others?",
+        "What belongs in an effect's dependency array?",
+        "How does React use keys to match list items between renders?",
+        "Is a state update applied immediately or on the next render?",
+        "How do I mark a state update as non-urgent?",
+        "How do I ignore a stale fetch response in an effect?",
+        "How does React compare dependencies between renders?",
+        "When does a component re-render?",
+        "When does React keep a component's state and when does it reset it?",
+        "How do I measure layout before the browser paints?",
+        "How does a component read and subscribe to context?",
+        "How does Suspense show a fallback while something loads?",
+        "What is a stale closure and how do event handlers capture state?",
+        "Why must state be treated as immutable?",
+    ),
+}
 # (id, question, the route it should take)
 Case = tuple[str, str, str]
 
@@ -73,6 +109,16 @@ def grade(
     print("\n".join(mistakes) if mistakes else "  no mistakes")
 
 
+# def main() -> None:
+#     topic_cases: list[Case] = (
+#         [(g.id, g.text, "react") for g in GOLDEN]
+#         + [(q.id, q.text, "react") for q in QUESTIONS]
+#         + [
+#             (f"x{i}", text, "off_topic")
+#             for i, text in enumerate(OFF_TOPIC_TESTS, start=1)
+#         ]
+#     )
+#     grade("topic router", TOPIC_ROUTES, topic_cases, "off_topic", OFF_TOPIC_MARGIN)
 def main() -> None:
     topic_cases: list[Case] = (
         [(g.id, g.text, "react") for g in GOLDEN]
@@ -83,6 +129,11 @@ def main() -> None:
         ]
     )
     grade("topic router", TOPIC_ROUTES, topic_cases, "off_topic", OFF_TOPIC_MARGIN)
+
+    style_cases: list[Case] = [
+        (g.id, g.text, "symptom" if g.kind == "symptom" else "concept") for g in GOLDEN
+    ]
+    grade("style router (experiment)", STYLE_ROUTES, style_cases, "symptom", 0.0)
 
 
 if __name__ == "__main__":
