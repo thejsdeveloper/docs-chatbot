@@ -5,10 +5,12 @@ both call `retrieve()` without a mode, so changing the default here changes
 what is served and what is evaluated together.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 import chromadb
 
+from rag.classify import is_symptom
 from rag.constants import CANDIDATE_K, REWRITE_EXTRA_K
 from rag.fusion import rrf
 from rag.lexical import get_index
@@ -16,19 +18,29 @@ from rag.rerank import rerank
 from rag.rewrite import rewrite
 from rag.store import Hit, search, search_many
 
-Mode = Literal["dense", "lexical", "hybrid", "rerank", "rewrite"]
+Mode = Literal["dense", "lexical", "hybrid", "rerank", "rewrite", "routed"]
 
 
 def retrieve(
     question: str,
     k: int,
-    mode: Mode = "rerank",
+    mode: Mode = "routed",
     collection: chromadb.Collection | None = None,
 ) -> list[Hit]:
     if mode == "dense":
         return search(question, k=k, collection=collection)
     if mode == "lexical":
         return get_index(collection).search(question, k)
+    if mode == "routed":
+        # Ask the classifier while the search runs: neither needs the other.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            symptom = pool.submit(is_symptom, question)
+            # Hybrid with k = CANDIDATE_K is exactly rerank mode's pile.
+            pile = retrieve(question, CANDIDATE_K, "hybrid", collection)
+            if not symptom.result():
+                return rerank(question, pile, k=k)
+        # Only a symptom pays for the rewrite. Its own embedding is cached.
+        return retrieve(question, k, "rewrite", collection)
 
     # The remaining modes build a wide shortlist from one or more queries.
     # Only "rewrite" asks the model for extra queries first.

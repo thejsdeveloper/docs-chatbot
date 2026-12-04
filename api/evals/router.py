@@ -7,9 +7,13 @@ Run from `api/`:
 No LLM is involved. It costs one embedding call per batch of new texts.
 """
 
+import statistics
+import time
+
 from evals.golden import GOLDEN
 from evals.questions import QUESTIONS
-from rag.constants import OFF_TOPIC_MARGIN
+from rag.classify import symptom_probability
+from rag.constants import OFF_TOPIC_MARGIN, SYMPTOM_THRESHOLD
 from rag.embeddings import embed
 from rag.route import TOPIC_ROUTES, Routes, example_vectors, margin, similarity
 
@@ -109,16 +113,34 @@ def grade(
     print("\n".join(mistakes) if mistakes else "  no mistakes")
 
 
-# def main() -> None:
-#     topic_cases: list[Case] = (
-#         [(g.id, g.text, "react") for g in GOLDEN]
-#         + [(q.id, q.text, "react") for q in QUESTIONS]
-#         + [
-#             (f"x{i}", text, "off_topic")
-#             for i, text in enumerate(OFF_TOPIC_TESTS, start=1)
-#         ]
-#     )
-#     grade("topic router", TOPIC_ROUTES, topic_cases, "off_topic", OFF_TOPIC_MARGIN)
+def grade_classifier(title: str, cases: list[Case], positive: str) -> None:
+    """The same grading for Jev. It prints the probability Jev gave each
+    mistake, where the router printed a margin, and what each call cost in time."""
+    positives = sum(1 for _, _, want in cases if want == positive)
+    negatives = len(cases) - positives
+    caught = alarms = 0
+    mistakes: list[str] = []
+    times: list[float] = []
+    for case_id, text, want in cases:
+        started = time.perf_counter()
+        probability = symptom_probability(text)
+        times.append((time.perf_counter() - started) * 1000)
+        flagged = probability > SYMPTOM_THRESHOLD
+        should_flag = want == positive
+        if flagged and should_flag:
+            caught += 1
+        if flagged and not should_flag:
+            alarms += 1
+        if flagged != should_flag:
+            mistakes.append(f"  {case_id:<4} p({positive}) {probability:.2f}  {text}")
+
+    print(f"\n{title}   (positive = {positive})")
+    print(f"  TPR {caught}/{positives}  of the {positive} questions, caught")
+    print(f"  TNR {negatives - alarms}/{negatives}  of the others, left alone")
+    print("\n".join(mistakes) if mistakes else "  no mistakes")
+    print(f"  median time  {statistics.median(times):.0f} ms per question")
+
+
 def main() -> None:
     topic_cases: list[Case] = (
         [(g.id, g.text, "react") for g in GOLDEN]
@@ -134,6 +156,7 @@ def main() -> None:
         (g.id, g.text, "symptom" if g.kind == "symptom" else "concept") for g in GOLDEN
     ]
     grade("style router (experiment)", STYLE_ROUTES, style_cases, "symptom", 0.0)
+    grade_classifier("Jev classifier", style_cases, "symptom")
 
 
 if __name__ == "__main__":
