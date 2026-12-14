@@ -81,3 +81,10 @@ CLASSIFY_MODEL = "typesafe/jev-1.13"
 # How sure Jev must be that a question describes a symptom before that
 # question pays for a rewrite. Raise it to rewrite less often.
 SYMPTOM_THRESHOLD = 0.5
+
+
+# --- Agent ------------------------------------------------------------------
+# The most model calls one question may make while it can still search. When
+# it is reached, one more call writes the answer with the tools turned off.
+# Measured on the golden set: no question needed more than 4.
+AGENT_MAX_STEPS = 4
