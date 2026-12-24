@@ -2,10 +2,10 @@ import logging
 from collections.abc import Sequence
 
 import httpx
-from langchain_chroma import Chroma
 from langchain_core.callbacks import Callbacks
 from langchain_core.documents import BaseDocumentCompressor, Document
 from langchain_core.retrievers import BaseRetriever
+from langchain_core.vectorstores import VectorStore
 from pydantic import SecretStr
 
 from chatbot.retrieve import get_retriever
@@ -71,7 +71,7 @@ CANDIDATES = 20
 
 
 def get_reranked_retriever(
-    store: Chroma, reranker: BaseDocumentCompressor
+    store: VectorStore, reranker: BaseDocumentCompressor
 ) -> RerankRetriever:
     hybrid_retriever = get_retriever(store, k=CANDIDATES)
     return RerankRetriever(retriever=hybrid_retriever, compressor=reranker)

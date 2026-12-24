@@ -1,7 +1,9 @@
 from langchain_core.documents import Document
+from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.retrievers import BaseRetriever
 
-from chatbot.retrieve import HybridRetriever, KeywordRetriever, fuse, tokenize
+from chatbot.retrieve import HybridRetriever, KeywordRetriever, fuse
+from chatbot.store import get_engine, get_store
 
 
 def doc(doc_id: str, text: str = "") -> Document:
@@ -15,22 +17,16 @@ class FixedRetriever(BaseRetriever):
         return self.docs
 
 
-def test_tokenize_lowercases_and_drops_punctuation():
-    assert tokenize("`useState(initialState)` caveats!") == [
-        "usestate",
-        "initialstate",
-        "caveats",
-    ]
-
-
-def test_keyword_retriever_ranks_the_exact_word_first():
-    docs = [
-        doc("a", "Effects run after render."),
-        doc("b", "useState returns a pair."),
-        doc("c", "Refs hold a value."),
-    ]
-    retriever = KeywordRetriever.from_documents(docs, k=1)
-    assert [d.id for d in retriever.invoke("useState")] == ["b"]
+def test_keyword_retriever_matches_any_word_and_keeps_ids(test_db):
+    get_store(DeterministicFakeEmbedding(size=1536)).add_documents(
+        [
+            doc("a", "Effects run after render."),
+            doc("b", "The caveats of `useState(initialState)`."),
+            doc("c", "useState returns a pair."),
+        ]
+    )
+    retriever = KeywordRetriever(engine=get_engine())
+    assert [d.id for d in retriever.invoke("what are useState caveats?")] == ["b", "c"]
 
 
 def test_fuse_rewards_documents_both_lists_agree_on():

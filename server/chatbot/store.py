@@ -1,19 +1,54 @@
 from collections import Counter
+from functools import lru_cache
 
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
+from langchain_postgres import PGEngine, PGVectorStore
+from sqlalchemy import Engine, create_engine, text
 
-COLLECTION = "react_docs"
-PERSIST_DIR = "chroma"
+from chatbot.settings import get_settings
+
+SCHEMA = """
+CREATE EXTENSION IF NOT EXISTS vector; 
+CREATE TABLE IF NOT EXISTS chunks (                                         
+    id          text PRIMARY KEY,
+    content     text NOT NULL,
+    metadata    json NOT NULL,
+    embedding   vector(1536) NOT NULL,                                      
+    content_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED  
+);
+CREATE INDEX IF NOT EXISTS chunks_content_tsv ON chunks USING gin (content_tsv);
+"""
 
 
-def get_store(embeddings_fns: Embeddings, persist_dir: str = PERSIST_DIR) -> Chroma:
-    return Chroma(
-        collection_name=COLLECTION,
-        embedding_function=embeddings_fns,
-        persist_directory=persist_dir,
-        collection_configuration={"hnsw": {"space": "cosine"}},
+@lru_cache
+def get_engine() -> Engine:
+    return create_engine(get_settings().database_url, pool_pre_ping=True)
+
+
+def create_schema() -> None:
+    with get_engine().begin() as conn:
+        conn.execute(text(SCHEMA))
+
+
+def count_chunks() -> int:
+    with get_engine().connect() as conn:
+        return conn.execute(text("SELECT count(*) FROM chunks")).scalar_one()
+
+
+def get_store(embeddings_fns: Embeddings) -> PGVectorStore:
+    engine = PGEngine.from_connection_string(
+        get_settings().database_url, pool_pre_ping=True
+    )
+
+    return PGVectorStore.create_sync(
+        engine=engine,
+        embedding_service=embeddings_fns,
+        table_name="chunks",
+        id_column="id",
+        content_column="content",
+        embedding_column="embedding",
+        metadata_json_column="metadata",
     )
 
 

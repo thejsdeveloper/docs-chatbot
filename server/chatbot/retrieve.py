@@ -1,33 +1,38 @@
-import re
-from typing import Self
-
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
-from rank_bm25 import BM25Okapi
+from langchain_core.vectorstores import VectorStore
+from sqlalchemy import Engine, text
+
+from chatbot.store import get_engine
 
 RRF_K = 60
 FETCH_K = 20
 
-
-def tokenize(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
+KEYWORD_SQL = text("""
+WITH q AS (
+    SELECT CAST(
+        replace(CAST(plainto_tsquery('english', :question) AS text), '&', '|')  
+        AS tsquery
+    ) AS query
+)
+SELECT id, content, metadata
+FROM chunks, q
+WHERE content_tsv @@ query                                                  
+ORDER BY ts_rank(content_tsv, query) DESC, id                               
+LIMIT :k
+""")
 
 
 class KeywordRetriever(BaseRetriever):
-    docs: list[Document]
-    bm25: BM25Okapi
+    engine: Engine
     k: int = 4
 
-    @classmethod
-    def from_documents(cls, docs: list[Document], k: int = 4) -> Self:
-        bm25 = BM25Okapi([tokenize(doc.page_content) for doc in docs])
-        return cls(docs=docs, bm25=bm25, k=k)
-
     def _get_relevant_documents(self, query: str) -> list[Document]:
-        scores = self.bm25.get_scores(tokenize(query))
-        best = sorted(range(len(self.docs)), key=lambda i: scores[i], reverse=True)
-        return [self.docs[i] for i in best[: self.k]]
+        with self.engine.connect() as conn:
+            rows = conn.execute(KEYWORD_SQL, {"question": query, "k": self.k})
+            return [
+                Document(row.content, metadata=row.metadata, id=row.id) for row in rows
+            ]
 
 
 def fuse(rankings: list[list[Document]]) -> list[Document]:
@@ -55,17 +60,7 @@ class HybridRetriever(BaseRetriever):
         return fuse(rankings)[: self.k]
 
 
-def stored_documents(store: Chroma) -> list[Document]:
-    data = store.get()
-    return [
-        Document(text, metadata=meta, id=doc_id)
-        for doc_id, text, meta in zip(
-            data["ids"], data["documents"], data["metadatas"], strict=True
-        )
-    ]
-
-
-def get_retriever(store: Chroma, k: int = 4) -> HybridRetriever:
+def get_retriever(store: VectorStore, k: int = 4) -> HybridRetriever:
     dense = store.as_retriever(search_kwargs={"k": FETCH_K})
-    keyword = KeywordRetriever.from_documents(stored_documents(store), k=FETCH_K)
+    keyword = KeywordRetriever(engine=get_engine(), k=FETCH_K)
     return HybridRetriever(retrievers=[dense, keyword], k=k)
